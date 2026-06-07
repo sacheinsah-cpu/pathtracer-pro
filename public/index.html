@@ -1,0 +1,1304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>PathTracer Pro</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+:root{
+  --bg:#0b0f07;--surface:#111a0c;--s2:#192410;--s3:#1f2e14;
+  --border:rgba(126,211,33,0.14);--border2:rgba(126,211,33,0.28);
+  --accent:#7ed321;--warn:#f5d400;--danger:#ff5c5c;--blue:#4fc3f7;
+  --text:#eef5e0;--text2:#8aaa60;--text3:#506030;
+  --r:10px;--mono:'Space Mono',monospace;--sans:'DM Sans',sans-serif;
+  --th:52px;--bn:60px;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;overflow:hidden;font-family:var(--sans);background:var(--bg);color:var(--text);}
+
+/* TOPBAR */
+.topbar{position:fixed;top:0;left:0;right:0;height:var(--th);background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 14px;gap:10px;z-index:1000;}
+.logo{font-family:var(--mono);font-size:13px;color:var(--accent);display:flex;align-items:center;gap:7px;flex-shrink:0;}
+.logo-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);animation:pulse 2s ease-in-out infinite;}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.3;transform:scale(.6)}}
+.tb-right{display:flex;gap:8px;margin-left:auto;align-items:center;}
+.pill{display:flex;align-items:center;gap:4px;font-family:var(--mono);font-size:10px;color:var(--text2);background:var(--s2);border:1px solid var(--border);border-radius:100px;padding:3px 9px;white-space:nowrap;}
+.pill b{color:var(--accent);}
+.userbtn{padding:5px 11px;background:var(--s2);border:1px solid var(--border2);border-radius:8px;font-size:11px;color:var(--text2);cursor:pointer;font-family:var(--mono);transition:all .15s;white-space:nowrap;}
+.userbtn:hover{border-color:var(--accent);color:var(--accent);}
+
+/* MAP */
+.mapwrap{position:fixed;top:var(--th);left:0;right:0;bottom:0;z-index:0;}
+#map{width:100%;height:100%;background:#0b0f07;}
+
+/* SIDEBAR (desktop) */
+.sidebar{position:fixed;top:var(--th);left:0;bottom:0;width:300px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden;z-index:100;}
+.dtabs{display:flex;gap:2px;padding:6px 8px;background:var(--s2);border-bottom:1px solid var(--border);overflow-x:auto;flex-shrink:0;}
+.dtabs::-webkit-scrollbar{display:none;}
+.dtab{padding:5px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;color:var(--text2);border:none;background:none;white-space:nowrap;transition:all .15s;}
+.dtab.on{background:var(--accent);color:#000;}
+.panel{display:none;flex-direction:column;flex:1;overflow:hidden;}
+.panel.on{display:flex;}
+.sec{border-bottom:1px solid var(--border);padding:12px 14px;flex-shrink:0;}
+.lbl{font-family:var(--mono);font-size:9px;color:var(--text3);letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;}
+
+/* BOTTOM SHEET (mobile) */
+.overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0);z-index:199;pointer-events:none;transition:background .3s;}
+.overlay.on{background:rgba(0,0,0,.55);pointer-events:all;}
+.sheet{position:fixed;left:0;right:0;bottom:var(--bn);height:58vh;background:var(--surface);border-top:1px solid var(--border2);border-radius:18px 18px 0 0;z-index:200;flex-direction:column;overflow:hidden;transform:translateY(100%);transition:transform .32s cubic-bezier(.4,0,.2,1);display:none;}
+.sheet.on{transform:translateY(0);}
+.handle{width:36px;height:4px;background:var(--border2);border-radius:2px;margin:10px auto 0;flex-shrink:0;cursor:pointer;}
+.stabs{display:flex;gap:2px;padding:6px 8px;overflow-x:auto;flex-shrink:0;}
+.stabs::-webkit-scrollbar{display:none;}
+.stab{padding:4px 10px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;color:var(--text2);border:none;background:none;white-space:nowrap;}
+.stab.on{background:var(--accent);color:#000;}
+.sbody{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;}
+
+/* BOTTOM NAV (mobile) */
+.bottomnav{display:none;position:fixed;bottom:0;left:0;right:0;height:var(--bn);background:var(--surface);border-top:1px solid var(--border);z-index:300;align-items:center;justify-content:space-around;padding:0 4px;}
+.navbtn{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 8px;border-radius:10px;border:none;background:none;cursor:pointer;color:var(--text3);transition:color .15s;flex:1;}
+.navbtn.on{color:var(--accent);}
+.navbtn svg{width:20px;height:20px;}
+.navlbl{font-size:9px;font-family:var(--mono);}
+
+/* BUTTONS */
+.btn{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;padding:10px 13px;border-radius:var(--r);border:1.5px solid transparent;font-family:var(--sans);font-size:13px;font-weight:600;cursor:pointer;transition:all .15s;touch-action:manipulation;user-select:none;}
+.btn-g{background:var(--accent);color:#000;border-color:var(--accent);}
+.btn-g:hover,.btn-g:active{background:#9ce030;}
+.btn-g.on{background:transparent;color:var(--accent);border-color:var(--accent);}
+.btn-y{background:var(--warn);color:#000;border-color:var(--warn);}
+.btn-y:hover,.btn-y:active{background:#ffe033;}
+.btn-y.on{background:transparent;color:var(--warn);border-color:var(--warn);}
+.btn-o{background:transparent;color:var(--text2);border-color:var(--border2);}
+.btn-o:hover,.btn-o:active{border-color:var(--text2);color:var(--text);}
+.btn-r{background:transparent;color:var(--danger);border-color:rgba(255,92,92,.3);}
+.btn-r:hover,.btn-r:active{background:rgba(255,92,92,.08);}
+.btn-b{background:rgba(79,195,247,.1);color:var(--blue);border-color:rgba(79,195,247,.3);}
+.btn-b:hover{background:rgba(79,195,247,.2);}
+.sm{padding:7px 10px;font-size:11px;}
+.row{display:flex;gap:7px;}.row .btn{flex:1;}
+
+/* STATUS */
+.status{display:flex;align-items:center;gap:8px;padding:8px 11px;border-radius:var(--r);background:var(--s2);border:1px solid var(--border);margin-bottom:7px;font-size:12px;color:var(--text2);}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--text3);flex-shrink:0;transition:background .3s;}
+.dot.on{background:var(--accent);animation:pulse 1.2s ease-in-out infinite;}
+.timerdisp{font-family:var(--mono);font-size:11px;color:var(--text2);text-align:center;padding:4px 0 2px;}
+.timerdisp b{color:var(--accent);}
+
+/* RETURN BOX */
+.retbox{background:linear-gradient(135deg,rgba(245,212,0,.1),rgba(245,212,0,.03));border:1px solid rgba(245,212,0,.3);border-radius:var(--r);padding:11px;margin-bottom:8px;display:none;text-align:center;}
+.retbox.on{display:block;}
+.retarrow{font-size:34px;margin-bottom:4px;}
+.retinstr{font-family:var(--mono);font-size:11px;color:var(--warn);line-height:1.5;}
+.retprog{height:4px;background:var(--s2);border-radius:2px;margin-top:8px;overflow:hidden;}
+.retprogbar{height:100%;background:var(--warn);border-radius:2px;transition:width .5s;}
+
+/* INPUT */
+.inprow{display:flex;gap:7px;margin-bottom:7px;}
+.inp{flex:1;padding:9px 12px;background:var(--s2);border:1px solid var(--border);border-radius:var(--r);color:var(--text);font-family:var(--sans);font-size:14px;outline:none;transition:border-color .15s;width:100%;}
+.inp:focus{border-color:var(--accent);}
+.inp::placeholder{color:var(--text3);}
+select.inp{cursor:pointer;appearance:none;-webkit-appearance:none;}
+.addbtn{padding:9px 14px;background:rgba(126,211,33,.1);border:1px solid rgba(126,211,33,.3);border-radius:var(--r);color:var(--accent);cursor:pointer;font-size:20px;line-height:1;touch-action:manipulation;flex-shrink:0;}
+.addbtn:active{background:rgba(126,211,33,.25);}
+
+/* LIST */
+.slist{flex:1;overflow-y:auto;padding:8px 12px;display:flex;flex-direction:column;gap:5px;-webkit-overflow-scrolling:touch;}
+.slist::-webkit-scrollbar{width:3px;}
+.slist::-webkit-scrollbar-thumb{background:var(--border2);border-radius:2px;}
+.empty{text-align:center;color:var(--text3);font-size:11px;font-family:var(--mono);padding:20px 0;line-height:1.9;}
+.li{display:flex;align-items:center;gap:7px;padding:9px 10px;background:var(--s2);border:1px solid var(--border);border-radius:8px;cursor:pointer;animation:si .18s ease;}
+@keyframes si{from{opacity:0;transform:translateX(-5px)}to{opacity:1;transform:none}}
+.li:active,.li:hover{border-color:var(--border2);}
+.li.done{opacity:.5;}.li.cur{border-color:var(--warn);background:rgba(245,212,0,.04);}
+.badge{font-family:var(--mono);font-size:9px;color:#000;border-radius:4px;padding:2px 5px;font-weight:700;flex-shrink:0;}
+.bg{background:var(--accent);}.by{background:var(--warn);}.bb{background:var(--blue);}.bd{background:var(--text3);color:var(--text2);}
+.iname{flex:1;font-size:12px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.isub{font-family:var(--mono);font-size:9px;color:var(--text3);}
+.idel{color:var(--text3);cursor:pointer;font-size:17px;padding:4px 6px;border:none;background:none;flex-shrink:0;touch-action:manipulation;}
+.idel:active{color:var(--danger);}
+
+/* METRICS */
+.mgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.metric{background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:8px 10px;}
+.mlbl{font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:1px;margin-bottom:3px;}
+.mval{font-family:var(--mono);font-size:16px;font-weight:700;color:var(--text);}
+.mval small{font-size:9px;color:var(--text2);font-weight:400;margin-left:2px;}
+.ma{color:var(--accent);}.mw{color:var(--warn);}.mb{color:var(--blue);}
+
+/* ROUTE CARD */
+.rcard{display:flex;flex-direction:column;gap:5px;padding:10px 11px;background:var(--s2);border:1px solid var(--border);border-radius:9px;animation:si .18s ease;}
+.rcard:hover{border-color:var(--border2);}
+.rname{font-size:13px;font-weight:600;color:var(--text);}
+.rmeta{font-family:var(--mono);font-size:9px;color:var(--text3);}
+.ract{display:flex;gap:5px;flex-wrap:wrap;}.ract .btn{padding:5px 8px;font-size:10px;flex:0 0 auto;width:auto;}
+.ctag{font-size:9px;color:var(--blue);font-family:var(--mono);background:rgba(79,195,247,.1);border:1px solid rgba(79,195,247,.2);border-radius:4px;padding:1px 5px;margin-left:5px;}
+
+/* REPORT */
+.repcard{background:var(--s2);border:1px solid var(--border);border-radius:9px;padding:11px 13px;margin-bottom:7px;}
+.reptitle{font-size:12px;font-weight:600;color:var(--text);margin-bottom:6px;}
+.reprow{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--border);font-size:11px;color:var(--text2);}
+.reprow:last-child{border:none;}
+.reprow span{font-family:var(--mono);color:var(--accent);font-weight:700;}
+
+/* MAP OVERLAY */
+.moverlay{position:absolute;top:12px;right:12px;display:flex;flex-direction:column;gap:6px;z-index:50;}
+.mbtn{width:38px;height:38px;background:var(--surface);border:1px solid var(--border2);border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--text2);font-size:17px;transition:all .15s;touch-action:manipulation;user-select:none;}
+.mbtn:active,.mbtn:hover{border-color:var(--accent);color:var(--accent);}
+.mbtn.on{background:var(--accent);color:#000;border-color:var(--accent);}
+
+/* FAB (mobile) */
+.fab{display:none;position:absolute;bottom:16px;left:50%;transform:translateX(-50%);background:var(--accent);color:#000;border:2px solid transparent;border-radius:50px;padding:13px 26px;font-family:var(--sans);font-size:14px;font-weight:700;cursor:pointer;z-index:50;white-space:nowrap;box-shadow:0 4px 20px rgba(126,211,33,.4);touch-action:manipulation;}
+.fab:active{transform:translateX(-50%) scale(.97);}
+.fab.on{background:transparent;color:var(--accent);border-color:var(--accent);box-shadow:none;}
+.rfab{display:none;position:absolute;bottom:74px;left:50%;transform:translateX(-50%);background:var(--warn);color:#000;border:2px solid transparent;border-radius:50px;padding:10px 20px;font-family:var(--sans);font-size:12px;font-weight:700;cursor:pointer;z-index:50;white-space:nowrap;touch-action:manipulation;}
+
+/* Return map card */
+.rmcard{display:none;position:absolute;top:12px;left:12px;background:var(--surface);border:1px solid rgba(245,212,0,.4);border-radius:12px;padding:10px 14px;z-index:50;min-width:130px;}
+.rmcard.on{display:block;}
+.rmarrow{font-size:26px;text-align:center;}
+.rmtext{font-family:var(--mono);font-size:10px;color:var(--warn);text-align:center;line-height:1.4;margin-top:2px;}
+.rmprog{height:3px;background:var(--s2);border-radius:2px;margin-top:6px;overflow:hidden;}
+.rmbar{height:100%;background:var(--warn);border-radius:2px;transition:width .5s;}
+
+/* Replay bar */
+.replaybar{position:absolute;bottom:80px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);padding:8px 14px;display:none;align-items:center;gap:10px;z-index:50;}
+.replaybar.on{display:flex;}
+
+/* Hint */
+.hint{position:absolute;bottom:80px;left:50%;transform:translateX(-50%);background:var(--surface);border:1px solid var(--border2);border-radius:var(--r);padding:7px 14px;font-size:11px;font-family:var(--mono);color:var(--text2);z-index:49;white-space:nowrap;pointer-events:none;transition:opacity .4s;}
+
+/* Toast */
+.toast{position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(50px);background:var(--surface);border:1px solid var(--accent);border-radius:var(--r);padding:8px 18px;font-size:11px;color:var(--accent);font-family:var(--mono);z-index:9999;transition:transform .28s cubic-bezier(.34,1.56,.64,1);white-space:nowrap;pointer-events:none;max-width:90vw;text-align:center;}
+.toast.on{transform:translateX(-50%) translateY(0);}
+.toast.tw{border-color:var(--warn);color:var(--warn);}
+.toast.te{border-color:var(--danger);color:var(--danger);}
+
+/* Modal */
+.modalbg{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:5000;display:none;align-items:center;justify-content:center;padding:20px;}
+.modalbg.on{display:flex;}
+.modal{background:var(--surface);border:1px solid var(--border2);border-radius:16px;padding:20px;width:100%;max-width:360px;}
+.modal h3{font-family:var(--mono);font-size:13px;color:var(--accent);margin-bottom:14px;}
+.mfield{margin-bottom:10px;}
+.mflabel{font-size:11px;color:var(--text3);margin-bottom:4px;font-family:var(--mono);}
+.mbtns{display:flex;gap:8px;margin-top:12px;}
+.mtabs{display:flex;gap:4px;margin-bottom:14px;}
+.mtab{flex:1;padding:7px;border-radius:7px;font-size:12px;font-weight:600;border:1.5px solid var(--border2);background:transparent;color:var(--text2);cursor:pointer;transition:all .15s;}
+.mtab.on{background:var(--accent);color:#000;border-color:var(--accent);}
+.mform{display:none;}.mform.on{display:block;}
+.merr{color:var(--danger);font-size:11px;font-family:var(--mono);margin-top:6px;display:none;padding:6px 8px;background:rgba(255,92,92,.08);border-radius:6px;}
+
+/* Stat cards */
+.scards{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:8px;}
+.scard{background:var(--s2);border:1px solid var(--border);border-radius:8px;padding:8px;text-align:center;}
+.scval{font-family:var(--mono);font-size:15px;font-weight:700;color:var(--accent);}
+.sclbl{font-size:9px;color:var(--text3);margin-top:2px;}
+
+/* Leaflet dark theme */
+.leaflet-popup-content-wrapper{background:var(--surface)!important;border:1px solid var(--border2)!important;border-radius:8px!important;box-shadow:0 4px 20px rgba(0,0,0,.6)!important;}
+.leaflet-popup-content{color:var(--text)!important;font-family:var(--mono)!important;font-size:11px!important;margin:8px 12px!important;line-height:1.7;}
+.leaflet-popup-tip{background:var(--surface)!important;}
+.leaflet-popup-close-button{color:var(--text2)!important;font-size:18px!important;top:4px!important;right:6px!important;}
+.leaflet-bar{display:none!important;}
+.leaflet-control-attribution{background:rgba(11,15,7,.8)!important;color:var(--text3)!important;font-size:9px!important;padding:2px 6px!important;}
+.leaflet-control-attribution a{color:var(--text3)!important;}
+
+/* RESPONSIVE */
+@media(min-width:768px){
+  .mapwrap{left:300px;}
+  .sidebar{display:flex;}
+  .bottomnav,.sheet,.overlay,.fab,.rfab{display:none!important;}
+  .rmcard{display:none!important;}
+  .toast,.replaybar,.hint{bottom:16px;}
+}
+@media(max-width:767px){
+  .mapwrap{bottom:var(--bn);}
+  .sidebar{display:none!important;}
+  .bottomnav{display:flex;}
+  .sheet{display:flex;}
+  .overlay{display:block;}
+  .fab{display:flex;align-items:center;justify-content:center;}
+  .rfab{display:flex;align-items:center;justify-content:center;}
+  .pill.hm{display:none;}
+  .toast{bottom:calc(var(--bn) + 12px);}
+  .replaybar{bottom:calc(var(--bn) + 12px);}
+  .hint{bottom:calc(var(--bn) + 12px);}
+}
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo"><div class="logo-dot"></div>PATH<span style="color:var(--text2)">TRACER</span><span style="font-size:9px;color:var(--text3);background:var(--s2);border:1px solid var(--border);border-radius:4px;padding:1px 5px;margin-left:2px;">PRO</span></div>
+  <div class="tb-right">
+    <div class="pill hm">GPS:<b id="gpslbl">…</b></div>
+    <div class="pill hm">Pts:<b id="ptslbl">0</b></div>
+    <div class="pill" id="syncpill" style="display:none;">☁&nbsp;<b id="synclbl">Synced</b></div>
+    <button class="userbtn" id="userbtn" onclick="openAuth()">Sign In</button>
+  </div>
+</div>
+
+<!-- MAP -->
+<div class="mapwrap">
+  <div id="map"></div>
+  <div class="moverlay">
+    <div class="mbtn" id="satbtn" onclick="toggleSat(this)" title="Satellite">
+      <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 7h16M2 13h16M7 2v16M13 2v16"/></svg>
+    </div>
+    <div class="mbtn" onclick="map.zoomIn()" style="font-size:20px;font-weight:300;line-height:1;">+</div>
+    <div class="mbtn" onclick="map.zoomOut()" style="font-size:22px;font-weight:300;line-height:.85;">−</div>
+    <div class="mbtn" onclick="centerOnMe()" title="Center">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="3"/><line x1="8" y1="1" x2="8" y2="4"/><line x1="8" y1="12" x2="8" y2="15"/><line x1="1" y1="8" x2="4" y2="8"/><line x1="12" y1="8" x2="15" y2="8"/></svg>
+    </div>
+  </div>
+  <!-- Return map card (mobile) -->
+  <div class="rmcard" id="rmcard">
+    <div class="rmarrow" id="rmarrow">⬆</div>
+    <div class="rmtext" id="rmtext">—</div>
+    <div class="rmprog"><div class="rmbar" id="rmbar" style="width:0%"></div></div>
+  </div>
+  <!-- Mobile FABs -->
+  <button class="fab" id="fab" onclick="toggleTracking()">▶ Start Tracking</button>
+  <button class="rfab" id="rfab" style="display:none" onclick="toggleReturn()">↩ Return Home</button>
+  <!-- Replay -->
+  <div class="replaybar" id="replaybar">
+    <span style="font-family:var(--mono);font-size:10px;color:var(--text2);" id="replayinfo">Replaying…</span>
+    <button class="btn btn-r sm" style="width:auto;padding:5px 10px;" onclick="stopReplay()">Stop</button>
+  </div>
+  <div class="hint" id="hint">📡 Acquiring GPS signal…</div>
+</div>
+
+<!-- DESKTOP SIDEBAR -->
+<div class="sidebar">
+  <div class="dtabs">
+    <button class="dtab on" onclick="dtab('track',this)">🗺 Track</button>
+    <button class="dtab" onclick="dtab('return',this)">↩ Return</button>
+    <button class="dtab" onclick="dtab('saved',this)">📁 Saved</button>
+    <button class="dtab" onclick="dtab('delivery',this)">🛵 Delivery</button>
+    <button class="dtab" onclick="dtab('report',this)">📊 Report</button>
+  </div>
+
+  <!-- TRACK PANEL -->
+  <div class="panel on" id="dp-track">
+    <div class="sec">
+      <div class="lbl">Tracking</div>
+      <div class="status"><div class="dot" id="tdot"></div><span id="tstat">Ready to track</span></div>
+      <div class="timerdisp" id="timerdisp"><b>00:00:00</b></div>
+      <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
+        <button class="btn btn-g" id="trackbtn" onclick="toggleTracking()">▶ Start Tracking</button>
+        <div class="row">
+          <button class="btn btn-o sm" onclick="replayPath()">▷ Replay</button>
+          <button class="btn btn-r sm" onclick="clearAll()">✕ Clear</button>
+        </div>
+        <button class="btn btn-b sm" onclick="openSave()">☁ Save to Cloud</button>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="lbl">Pass Points</div>
+      <div class="inprow">
+        <input class="inp" id="wpinp" type="text" placeholder="Label (e.g. Restaurant)"/>
+        <button class="addbtn" onclick="pinCurrentPos()">+</button>
+      </div>
+      <button class="btn btn-o sm" onclick="pinCurrentPos()">📍 Drop pin at current position</button>
+    </div>
+    <div class="lbl" style="padding:10px 14px 4px;">Pass Points</div>
+    <div class="slist" id="wplist"><div class="empty" id="wpempty">No pass points yet.<br>Start tracking or drop a pin.</div></div>
+    <div class="sec">
+      <div class="mgrid">
+        <div class="metric"><div class="mlbl">Distance</div><div class="mval ma" id="mdist">0.00<small>km</small></div></div>
+        <div class="metric"><div class="mlbl">Duration</div><div class="mval" id="mdur">00:00</div></div>
+        <div class="metric"><div class="mlbl">Speed</div><div class="mval mw" id="mspd">0.0<small>km/h</small></div></div>
+        <div class="metric"><div class="mlbl">Pins</div><div class="mval" id="mwp">0</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RETURN PANEL -->
+  <div class="panel" id="dp-return">
+    <div class="sec">
+      <div class="lbl">Return Navigation</div>
+      <div class="retbox" id="retbox"><div class="retarrow" id="retarrow">⬆</div><div class="retinstr" id="retinstr">Press Start Return to begin</div><div class="retprog"><div class="retprogbar" id="retprogbar" style="width:0%"></div></div></div>
+      <div class="status"><div class="dot" id="rdot" style="animation:none;"></div><span id="rstat">No path recorded yet</span></div>
+      <div style="margin-top:8px;display:flex;flex-direction:column;gap:6px;">
+        <button class="btn btn-y" id="retbtn" onclick="toggleReturn()">↩ Start Return Mode</button>
+      </div>
+    </div>
+    <div class="lbl" style="padding:10px 14px 4px;">Return Waypoints (Reversed)</div>
+    <div class="slist" id="retwplist"><div class="empty">Record a path first, then return here.</div></div>
+    <div class="sec">
+      <div class="mgrid">
+        <div class="metric"><div class="mlbl">Remaining</div><div class="mval mw" id="rremain">—</div></div>
+        <div class="metric"><div class="mlbl">Covered</div><div class="mval ma" id="rcovered">0.00<small>km</small></div></div>
+        <div class="metric"><div class="mlbl">Next WP</div><div class="mval mb" id="rnextwp">—</div></div>
+        <div class="metric"><div class="mlbl">ETA Home</div><div class="mval" id="reta">—</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SAVED PANEL -->
+  <div class="panel" id="dp-saved">
+    <div class="sec">
+      <div class="lbl">Saved Paths</div>
+      <button class="btn btn-b sm" onclick="openSave()">+ Save Current Path to Cloud</button>
+    </div>
+    <div class="slist" id="savedlist"><div class="empty">No saved paths yet.<br>Record a path and save it.</div></div>
+  </div>
+
+  <!-- DELIVERY PANEL -->
+  <div class="panel" id="dp-delivery">
+    <div class="sec">
+      <div class="lbl">Delivery Queue</div>
+      <div class="status"><div class="dot" id="ddot"></div><span id="dstat">No active delivery</span></div>
+      <div class="inprow" style="margin-top:8px;">
+        <input class="inp" id="delinp" type="text" placeholder="Stop label (e.g. Customer A)"/>
+        <button class="addbtn" onclick="addStop()">+</button>
+      </div>
+      <div class="row">
+        <button class="btn btn-g sm" onclick="startDelivery()">▶ Start</button>
+        <button class="btn btn-o sm" onclick="markDone()">✓ Done</button>
+        <button class="btn btn-o sm" onclick="finishDelivery()">🏁 Save</button>
+      </div>
+    </div>
+    <div class="lbl" style="padding:10px 14px 4px;">Stop Queue</div>
+    <div class="slist" id="dellist"><div class="empty">Add delivery stops above.</div></div>
+    <div class="sec">
+      <div class="mgrid">
+        <div class="metric"><div class="mlbl">Stops</div><div class="mval" id="dstops">0</div></div>
+        <div class="metric"><div class="mlbl">Done</div><div class="mval ma" id="ddone">0</div></div>
+        <div class="metric"><div class="mlbl">Distance</div><div class="mval mw" id="ddist">0.00<small>km</small></div></div>
+        <div class="metric"><div class="mlbl">ETA Next</div><div class="mval mb" id="deta">—</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- REPORT PANEL -->
+  <div class="panel" id="dp-report">
+    <div class="sec">
+      <div class="lbl">Current Session</div>
+      <div class="mgrid">
+        <div class="metric"><div class="mlbl">Distance</div><div class="mval ma" id="rpdist">0.00<small>km</small></div></div>
+        <div class="metric"><div class="mlbl">Avg Speed</div><div class="mval mw" id="rpspd">0.0<small>km/h</small></div></div>
+        <div class="metric"><div class="mlbl">Max Speed</div><div class="mval mb" id="rpmax">0.0<small>km/h</small></div></div>
+        <div class="metric"><div class="mlbl">Duration</div><div class="mval" id="rpdur">00:00</div></div>
+      </div>
+    </div>
+    <div class="sec" id="cloudstatssec" style="display:none;">
+      <div class="lbl">Cloud Stats</div>
+      <div class="scards">
+        <div class="scard"><div class="scval" id="csroutes">0</div><div class="sclbl">Routes</div></div>
+        <div class="scard"><div class="scval" id="csdist">0</div><div class="sclbl">Total km</div></div>
+        <div class="scard"><div class="scval" id="csdel">0</div><div class="sclbl">Deliveries</div></div>
+      </div>
+    </div>
+    <div class="lbl" style="padding:10px 14px 4px;">Saved Routes</div>
+    <div class="slist" id="replist"><div class="empty">Save routes to see reports.</div></div>
+  </div>
+</div>
+
+<!-- MOBILE BOTTOM SHEET -->
+<div class="overlay" id="overlay" onclick="closeSheet()"></div>
+<div class="sheet" id="sheet">
+  <div class="handle" onclick="closeSheet()"></div>
+  <div class="stabs">
+    <button class="stab on" onclick="stab('track',this)">🗺 Track</button>
+    <button class="stab" onclick="stab('return',this)">↩ Return</button>
+    <button class="stab" onclick="stab('saved',this)">📁 Saved</button>
+    <button class="stab" onclick="stab('delivery',this)">🛵 Delivery</button>
+    <button class="stab" onclick="stab('report',this)">📊 Report</button>
+  </div>
+  <div class="sbody" id="sbody"></div>
+</div>
+
+<!-- MOBILE BOTTOM NAV -->
+<div class="bottomnav">
+  <button class="navbtn on" id="nb-track" onclick="mnav('track',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12l5-5 4 4 6-8"/></svg><span class="navlbl">Track</span></button>
+  <button class="navbtn" id="nb-return" onclick="mnav('return',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 14l-4-4 4-4"/><path d="M5 10h11a4 4 0 010 8h-3"/></svg><span class="navlbl">Return</span></button>
+  <button class="navbtn" id="nb-saved" onclick="mnav('saved',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span class="navlbl">Saved</span></button>
+  <button class="navbtn" id="nb-delivery" onclick="mnav('delivery',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8z"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span class="navlbl">Delivery</span></button>
+  <button class="navbtn" id="nb-report" onclick="mnav('report',this)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span class="navlbl">Report</span></button>
+</div>
+
+<!-- AUTH MODAL -->
+<div class="modalbg" id="authmodal">
+  <div class="modal">
+    <h3>☁ PathTracer Cloud</h3>
+    <div class="mtabs">
+      <button class="mtab on" onclick="authTab('login',this)">Sign In</button>
+      <button class="mtab" onclick="authTab('register',this)">Register</button>
+    </div>
+    <!-- Login form -->
+    <div class="mform on" id="loginform">
+      <div class="mfield"><div class="mflabel">Email</div><input class="inp" id="lemail" type="email" placeholder="you@email.com" autocomplete="email"/></div>
+      <div class="mfield"><div class="mflabel">Password</div><input class="inp" id="lpass" type="password" placeholder="Password" autocomplete="current-password"/></div>
+      <div class="merr" id="lerr"></div>
+      <div class="mbtns"><button class="btn btn-g" onclick="doLogin()">Sign In</button><button class="btn btn-o" onclick="closeAuth()">Cancel</button></div>
+    </div>
+    <!-- Register form -->
+    <div class="mform" id="regform">
+      <div class="mfield"><div class="mflabel">Username</div><input class="inp" id="ruser" type="text" placeholder="Your name" autocomplete="username"/></div>
+      <div class="mfield"><div class="mflabel">Email</div><input class="inp" id="remail" type="email" placeholder="you@email.com" autocomplete="email"/></div>
+      <div class="mfield"><div class="mflabel">Password</div><input class="inp" id="rpass" type="password" placeholder="Min 6 characters" autocomplete="new-password"/></div>
+      <div class="mfield"><div class="mflabel">I am a</div>
+        <select class="inp" id="rrole">
+          <option value="tourist">🗺 Tourist / First-timer</option>
+          <option value="delivery">🛵 Delivery Rider</option>
+        </select>
+      </div>
+      <div class="merr" id="rerr"></div>
+      <div class="mbtns"><button class="btn btn-g" onclick="doRegister()">Create Account</button><button class="btn btn-o" onclick="closeAuth()">Cancel</button></div>
+    </div>
+  </div>
+</div>
+
+<!-- SAVE MODAL -->
+<div class="modalbg" id="savemodal">
+  <div class="modal">
+    <h3>💾 Save Path</h3>
+    <div class="mfield"><div class="mflabel">Route Name</div><input class="inp" id="savename" type="text" placeholder="e.g. Hotel to Market"/></div>
+    <div id="noauthwarn" style="display:none;padding:8px;background:rgba(245,212,0,.08);border:1px solid rgba(245,212,0,.3);border-radius:8px;font-size:11px;color:var(--warn);font-family:var(--mono);margin-bottom:8px;">Not signed in — will save locally only.</div>
+    <div class="mbtns"><button class="btn btn-g" onclick="confirmSave()">Save</button><button class="btn btn-o" onclick="closeSave()">Cancel</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ═══════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════
+const API = window.location.origin + '/api';
+
+// ═══════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════
+let map, poly, posM, accC, watchId;
+let path = [], wps = [], wpN = 1;
+let tracking = false, returning = false;
+let t0 = null, timerInt = null, elapsed = 0;
+let pos = null, isSat = false;
+let speeds = [], maxSpd = 0;
+let retPath = [], retWps = [], retIdx = 0, retPoly = null;
+let stops = [], stopN = 1, delivering = false, curStop = 0;
+let localRoutes = JSON.parse(localStorage.getItem('ptr_routes') || '[]');
+let repM = null, repT = null;
+let token = localStorage.getItem('ptr_token') || null;
+let user = JSON.parse(localStorage.getItem('ptr_user') || 'null');
+let curTab = 'track', sheetOpen = false;
+const mob = () => window.innerWidth < 768;
+
+// ═══════════════════════════════════════════════
+// API
+// ═══════════════════════════════════════════════
+async function apiFetch(method, path_, body) {
+  const h = { 'Content-Type': 'application/json' };
+  if (token) h['Authorization'] = 'Bearer ' + token;
+  const r = await fetch(API + path_, { method, headers: h, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || 'Error ' + r.status);
+  return d;
+}
+function setSyncUI(state) {
+  const p = document.getElementById('syncpill'), l = document.getElementById('synclbl');
+  if (!token) { p.style.display = 'none'; return; }
+  p.style.display = 'flex';
+  l.textContent = state === 'syncing' ? 'Syncing…' : state === 'synced' ? 'Synced' : 'Offline';
+}
+
+// ═══════════════════════════════════════════════
+// MAP
+// ═══════════════════════════════════════════════
+const darkT = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+  attribution: '© <a href="https://carto.com/">CARTO</a> © <a href="https://openstreetmap.org">OpenStreetMap</a>',
+  subdomains: 'abcd', maxZoom: 20
+});
+const satT = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+  attribution: '© Esri', maxZoom: 19
+});
+
+map = L.map('map', { center: [28.6139, 77.2090], zoom: 14, zoomControl: false });
+darkT.addTo(map);
+poly = L.polyline([], { color: '#7ed321', weight: 5, opacity: .95, lineJoin: 'round', lineCap: 'round' }).addTo(map);
+
+map.on('click', e => {
+  if (!tracking) return;
+  const inp = document.getElementById('wpinp');
+  const n = inp.value.trim() || 'Tap ' + wpN;
+  inp.value = '';
+  addWP(e.latlng.lat, e.latlng.lng, n);
+});
+
+// Initial position
+if (navigator.geolocation) {
+  navigator.geolocation.getCurrentPosition(p => {
+    pos = { lat: p.coords.latitude, lng: p.coords.longitude };
+    map.setView([pos.lat, pos.lng], 16);
+    placePos(pos.lat, pos.lng, p.coords.accuracy);
+    document.getElementById('gpslbl').textContent = 'Fixed';
+    hideHint();
+  }, () => {
+    document.getElementById('gpslbl').textContent = 'Denied';
+    setHint('⚠ Allow location access to track', true);
+  }, { enableHighAccuracy: true, timeout: 12000 });
+}
+
+function toggleSat(btn) {
+  isSat = !isSat;
+  btn.classList.toggle('on', isSat);
+  if (isSat) { map.removeLayer(darkT); satT.addTo(map); }
+  else { map.removeLayer(satT); darkT.addTo(map); }
+}
+
+// ═══════════════════════════════════════════════
+// TRACKING
+// ═══════════════════════════════════════════════
+function toggleTracking() { tracking ? stopTracking() : startTracking(); }
+
+function startTracking() {
+  if (!navigator.geolocation) { toast('⚠ Geolocation not supported'); return; }
+  tracking = true;
+  t0 = Date.now() - elapsed;
+  timerInt = setInterval(tickTimer, 1000);
+  setTrackUI(true);
+  hideHint();
+  watchId = navigator.geolocation.watchPosition(onPos, onGeoErr, {
+    enableHighAccuracy: true, maximumAge: 2000, timeout: 20000
+  });
+  toast('▶ Tracking started — move to draw your path');
+}
+
+function stopTracking() {
+  tracking = false;
+  elapsed = Date.now() - t0;
+  clearInterval(timerInt);
+  if (watchId != null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+  setTrackUI(false);
+  updateReport();
+  toast('⏸ Tracking paused');
+}
+
+function setTrackUI(on) {
+  const b = document.getElementById('trackbtn');
+  b.textContent = on ? '⏸ Pause Tracking' : '▶ Start Tracking';
+  b.classList.toggle('on', on);
+  const f = document.getElementById('fab');
+  f.textContent = on ? '⏸ Pause' : '▶ Track';
+  f.classList.toggle('on', on);
+  document.getElementById('tdot').classList.toggle('on', on);
+  document.getElementById('tstat').textContent = on ? 'Tracking active' : 'Paused';
+}
+
+function onPos(p) {
+  const lat = p.coords.latitude, lng = p.coords.longitude, acc = p.coords.accuracy;
+  pos = { lat, lng };
+  document.getElementById('gpslbl').textContent = 'Fixed';
+  path.push([lat, lng]);
+  poly.setLatLngs(path);
+  placePos(lat, lng, acc);
+  map.panTo([lat, lng]);
+  document.getElementById('ptslbl').textContent = path.length;
+  const kmh = p.coords.speed != null ? p.coords.speed * 3.6 : 0;
+  if (kmh > 0) { speeds.push(kmh); if (kmh > maxSpd) maxSpd = kmh; }
+  if (returning) updateReturnNav();
+  updateMetrics();
+  if (delivering && stops[curStop] && stops[curStop].lat) {
+    if (haversine([lat, lng], [stops[curStop].lat, stops[curStop].lng]) < 0.05)
+      toast('🎯 Near "' + stops[curStop].name + '" — mark as done?', 'w');
+  }
+}
+
+function onGeoErr(e) { toast('⚠ GPS: ' + e.message, 'e'); }
+
+function placePos(lat, lng, acc) {
+  const ll = [lat, lng];
+  if (accC) { accC.setLatLng(ll); accC.setRadius(acc || 20); }
+  else accC = L.circle(ll, { radius: acc || 20, color: '#7ed321', weight: 1, opacity: .4, fillColor: '#7ed321', fillOpacity: .07 }).addTo(map);
+  const icon = L.divIcon({ className: '', html: '<div style="width:18px;height:18px;border-radius:50%;background:#7ed321;border:3px solid #0b0f07;box-shadow:0 0 0 3px rgba(126,211,33,.3);"></div>', iconSize: [18, 18], iconAnchor: [9, 9] });
+  if (posM) posM.setLatLng(ll);
+  else posM = L.marker(ll, { icon, zIndexOffset: 1000 }).addTo(map);
+}
+
+// ═══════════════════════════════════════════════
+// WAYPOINTS
+// ═══════════════════════════════════════════════
+function pinCurrentPos() {
+  if (!pos) { toast('⚠ No GPS fix yet'); return; }
+  const inp = document.getElementById('wpinp');
+  const n = inp.value.trim() || 'Pin ' + wpN;
+  inp.value = '';
+  addWP(pos.lat, pos.lng, n);
+}
+
+function addWP(lat, lng, name) {
+  const first = wps.length === 0;
+  const color = first ? '#7ed321' : '#f5d400';
+  const sh = name.length > 14 ? name.slice(0, 14) + '…' : name;
+  const icon = L.divIcon({
+    className: '',
+    html: '<div style="text-align:center"><div style="width:' + (first ? 16 : 13) + 'px;height:' + (first ? 16 : 13) + 'px;border-radius:50%;background:' + color + ';border:2.5px solid #0b0f07;margin:0 auto;box-shadow:0 0 0 2px ' + color + '66;"></div><div style="margin-top:3px;font-family:monospace;font-size:9px;font-weight:700;color:' + color + ';white-space:nowrap;text-shadow:0 1px 4px #000;">' + sh + '</div></div>',
+    iconSize: [100, 36], iconAnchor: [50, 9]
+  });
+  const marker = L.marker([lat, lng], { icon, zIndexOffset: 500 }).addTo(map)
+    .bindPopup('<b style="color:' + color + '">' + name + '</b><br>' + lat.toFixed(5) + ', ' + lng.toFixed(5));
+  wps.push({ id: wpN, name, lat, lng, marker, first });
+  wpN++;
+  renderWPs();
+  updateMetrics();
+  toast('📍 "' + name + '" added');
+}
+
+function removeWP(id) {
+  const i = wps.findIndex(w => w.id === id);
+  if (i < 0) return;
+  map.removeLayer(wps[i].marker);
+  wps.splice(i, 1);
+  renderWPs(); updateMetrics();
+}
+
+function renderWPs() {
+  const list = document.getElementById('wplist');
+  document.getElementById('mwp').textContent = wps.length;
+  list.innerHTML = '';
+  if (!wps.length) {
+    const e = document.getElementById('wpempty'); e.style.display = ''; list.appendChild(e); return;
+  }
+  document.getElementById('wpempty').style.display = 'none';
+  wps.forEach((w, i) => {
+    const d = document.createElement('div'); d.className = 'li';
+    d.innerHTML = '<div class="badge ' + (i === 0 ? 'bg' : 'by') + '">' + (i === 0 ? 'S' : i) + '</div>' +
+      '<div style="flex:1;min-width:0"><div class="iname">' + w.name + '</div><div class="isub">' + w.lat.toFixed(4) + ', ' + w.lng.toFixed(4) + '</div></div>' +
+      '<button class="idel" onclick="event.stopPropagation();removeWP(' + w.id + ')">×</button>';
+    d.addEventListener('click', () => { map.setView([w.lat, w.lng], 17); w.marker.openPopup(); closeSheet(); });
+    list.appendChild(d);
+  });
+}
+
+// ═══════════════════════════════════════════════
+// RETURN MODE
+// ═══════════════════════════════════════════════
+function toggleReturn() { returning ? stopReturn() : startReturn(); }
+
+function startReturn() {
+  if (path.length < 2) { toast('⚠ No path recorded yet'); return; }
+  returning = true;
+  retPath = [...path].reverse();
+  retWps = [...wps].reverse();
+  retIdx = 0;
+  if (retPoly) map.removeLayer(retPoly);
+  retPoly = L.polyline(retPath, { color: '#f5d400', weight: 4, opacity: .85, dashArray: '8 6', lineJoin: 'round' }).addTo(map);
+  map.fitBounds(retPoly.getBounds(), { padding: [30, 30] });
+  document.getElementById('retbtn').textContent = '⏹ Stop Return';
+  document.getElementById('retbtn').classList.add('on');
+  document.getElementById('rdot').style.background = 'var(--warn)';
+  document.getElementById('rdot').classList.add('on');
+  document.getElementById('rstat').textContent = 'Returning home…';
+  document.getElementById('retbox').classList.add('on');
+  document.getElementById('rmcard').classList.add('on');
+  document.getElementById('rfab').style.display = 'flex';
+  document.getElementById('rfab').textContent = '⏹ Stop Return';
+  renderRetWps();
+  updateReturnNav();
+  if (!tracking) startTracking();
+  toast('↩ Follow the yellow dashed path home');
+}
+
+function stopReturn() {
+  returning = false;
+  if (retPoly) { map.removeLayer(retPoly); retPoly = null; }
+  document.getElementById('retbtn').textContent = '↩ Start Return Mode';
+  document.getElementById('retbtn').classList.remove('on');
+  document.getElementById('rdot').classList.remove('on');
+  document.getElementById('rdot').style.background = 'var(--text3)';
+  document.getElementById('rstat').textContent = 'Return stopped';
+  document.getElementById('retbox').classList.remove('on');
+  document.getElementById('rmcard').classList.remove('on');
+  document.getElementById('rfab').style.display = 'none';
+  toast('Return mode stopped');
+}
+
+function updateReturnNav() {
+  if (!pos || retPath.length < 2) return;
+  const cur = [pos.lat, pos.lng];
+  let minD = Infinity, ci = retIdx;
+  for (let i = retIdx; i < Math.min(retIdx + 30, retPath.length); i++) {
+    const d = haversine(cur, retPath[i]);
+    if (d < minD) { minD = d; ci = i; }
+  }
+  retIdx = ci;
+  const ti = Math.min(retIdx + 3, retPath.length - 1);
+  const tgt = retPath[ti];
+  const bearing = getBearing(cur, tgt);
+  const arrow = bearingArrow(bearing);
+  const instr = getInstr(bearing) + ' · ' + (haversine(cur, tgt) * 1000).toFixed(0) + 'm';
+  const remDist = pathDist(retPath.slice(retIdx));
+  const totDist = pathDist(retPath);
+  const cov = totDist - remDist;
+  const pct = Math.min(100, (cov / totDist) * 100);
+  // Desktop sidebar
+  document.getElementById('retarrow').textContent = arrow;
+  document.getElementById('retinstr').textContent = instr;
+  document.getElementById('retprogbar').style.width = pct + '%';
+  document.getElementById('rremain').innerHTML = remDist.toFixed(2) + '<small style="font-size:9px;color:var(--text2)">km</small>';
+  document.getElementById('rcovered').innerHTML = cov.toFixed(2) + '<small>km</small>';
+  // Mobile map card
+  document.getElementById('rmarrow').textContent = arrow;
+  document.getElementById('rmtext').textContent = instr;
+  document.getElementById('rmbar').style.width = pct + '%';
+  // Next waypoint
+  const nwp = retWps.find(w => { const wi = retPath.findIndex(p => haversine(p, [w.lat, w.lng]) < 0.02); return wi > retIdx; });
+  document.getElementById('rnextwp').textContent = nwp ? nwp.name.slice(0, 8) : 'Home';
+  const avgSpd = speeds.length ? speeds.reduce((a, b) => a + b) / speeds.length : 5;
+  const etaMin = avgSpd > 0 ? (remDist / avgSpd * 60) : 0;
+  document.getElementById('reta').textContent = etaMin < 1 ? '<1 min' : '~' + Math.round(etaMin) + ' min';
+  if (retIdx >= retPath.length - 3) { toast('🏠 You are back at the start!'); stopReturn(); }
+}
+
+function renderRetWps() {
+  const list = document.getElementById('retwplist'); list.innerHTML = '';
+  if (!retWps.length) { list.innerHTML = '<div class="empty">No waypoints on this path.</div>'; return; }
+  retWps.forEach((w, i) => {
+    const d = document.createElement('div'); d.className = 'li';
+    d.innerHTML = '<div class="badge by">' + (i + 1) + '</div><div style="flex:1;min-width:0"><div class="iname">' + w.name + '</div><div class="isub">' + w.lat.toFixed(4) + ', ' + w.lng.toFixed(4) + '</div></div>';
+    d.addEventListener('click', () => { map.setView([w.lat, w.lng], 17); closeSheet(); });
+    list.appendChild(d);
+  });
+}
+
+function getBearing(from, to) {
+  const r = Math.PI / 180, dL = (to[1] - from[1]) * r, la1 = from[0] * r, la2 = to[0] * r;
+  const y = Math.sin(dL) * Math.cos(la2), x = Math.cos(la1) * Math.sin(la2) - Math.sin(la1) * Math.cos(la2) * Math.cos(dL);
+  return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+}
+function bearingArrow(b) {
+  if (b < 22.5 || b >= 337.5) return '⬆';
+  if (b < 67.5) return '↗'; if (b < 112.5) return '➡';
+  if (b < 157.5) return '↘'; if (b < 202.5) return '⬇';
+  if (b < 247.5) return '↙'; if (b < 292.5) return '⬅'; return '↖';
+}
+function getInstr(b) {
+  if (b < 22.5 || b >= 337.5) return 'Go straight';
+  if (b < 67.5) return 'Bear right'; if (b < 112.5) return 'Turn right';
+  if (b < 157.5) return 'Turn right'; if (b < 202.5) return 'U-turn';
+  if (b < 247.5) return 'Turn left'; if (b < 292.5) return 'Turn left'; return 'Bear left';
+}
+
+// ═══════════════════════════════════════════════
+// SAVE / CLOUD
+// ═══════════════════════════════════════════════
+function openSave() {
+  if (path.length < 2) { toast('⚠ Record a path first'); return; }
+  document.getElementById('savename').value = '';
+  document.getElementById('noauthwarn').style.display = token ? 'none' : 'block';
+  document.getElementById('savemodal').classList.add('on');
+  setTimeout(() => document.getElementById('savename').focus(), 100);
+}
+function closeSave() { document.getElementById('savemodal').classList.remove('on'); }
+
+async function confirmSave() {
+  const name = document.getElementById('savename').value.trim() || 'Route ' + (localRoutes.length + 1);
+  const el = elapsed / 1000 + (tracking ? (Date.now() - t0) / 1000 : 0);
+  const dist = totalDist();
+  const route = {
+    id: Date.now() + '',
+    name, coords: [...path],
+    waypoints: wps.map(w => ({ name: w.name, lat: w.lat, lng: w.lng })),
+    dist, elapsed: el, avgSpeed: el > 5 ? dist / el * 3600 : 0,
+    maxSpeed: maxSpd, saved: new Date().toLocaleDateString(), synced: false
+  };
+  localRoutes.unshift(route);
+  localStorage.setItem('ptr_routes', JSON.stringify(localRoutes));
+  closeSave(); renderSaved(); renderReport();
+
+  if (token) {
+    setSyncUI('syncing');
+    try {
+      const r = await apiFetch('POST', '/routes', {
+        name, coords: route.coords, waypoints: route.waypoints,
+        dist, elapsed: el, avgSpeed: route.avgSpeed, maxSpeed: maxSpd
+      });
+      route.cloudId = r.id; route.synced = true;
+      localStorage.setItem('ptr_routes', JSON.stringify(localRoutes));
+      renderSaved(); setSyncUI('synced');
+      toast('☁ "' + name + '" saved to cloud!');
+    } catch (e) { setSyncUI('offline'); toast('Saved locally — cloud unavailable', 'w'); }
+  } else {
+    toast('💾 "' + name + '" saved locally');
+  }
+}
+
+async function loadSavedRoutes() {
+  if (token) {
+    setSyncUI('syncing');
+    try {
+      const cloud = await apiFetch('GET', '/routes');
+      const existIds = new Set(localRoutes.filter(r => r.cloudId).map(r => r.cloudId));
+      cloud.forEach(r => {
+        if (!existIds.has(r.id)) {
+          localRoutes.push({
+            id: r.id + '_c', cloudId: r.id, name: r.name,
+            dist: r.dist, elapsed: r.elapsed, avgSpeed: r.avgSpeed,
+            maxSpeed: r.maxSpeed, saved: new Date(r.createdAt).toLocaleDateString(),
+            synced: true, coords: null, waypoints: [], coordCount: r.coordCount
+          });
+        }
+      });
+      localStorage.setItem('ptr_routes', JSON.stringify(localRoutes));
+      setSyncUI('synced');
+    } catch (e) { setSyncUI('offline'); }
+  }
+  renderSaved(); renderReport();
+}
+
+async function loadRoute(id) {
+  let r = localRoutes.find(r => r.id === id);
+  if (!r) return;
+  if (!r.coords && r.cloudId) {
+    setSyncUI('syncing');
+    try {
+      const full = await apiFetch('GET', '/routes/' + r.cloudId);
+      r = Object.assign(r, full);
+      setSyncUI('synced');
+    } catch (e) { setSyncUI('offline'); toast('⚠ Could not load from cloud', 'e'); return; }
+  }
+  // Clear current
+  path = []; poly.setLatLngs([]);
+  wps.forEach(w => map.removeLayer(w.marker)); wps = []; wpN = 1;
+  // Load
+  path = (r.coords || []).map(c => [c[0], c[1]]);
+  poly.setLatLngs(path);
+  document.getElementById('ptslbl').textContent = path.length;
+  (r.waypoints || []).forEach(w => addWP(w.lat, w.lng, w.name));
+  if (path.length > 1) map.fitBounds(poly.getBounds(), { padding: [30, 30] });
+  elapsed = (r.elapsed || 0) * 1000;
+  updateMetrics();
+  dtab('track', document.querySelector('.dtab'));
+  closeSheet();
+  toast('📂 "' + r.name + '" loaded');
+}
+
+function deleteRoute(id) {
+  localRoutes = localRoutes.filter(r => r.id !== id);
+  localStorage.setItem('ptr_routes', JSON.stringify(localRoutes));
+  renderSaved(); renderReport();
+  toast('🗑 Route deleted');
+}
+
+async function loadAndReturn(id) {
+  await loadRoute(id);
+  setTimeout(() => { dtab('return', document.querySelectorAll('.dtab')[1]); startReturn(); }, 400);
+}
+
+function renderSaved() {
+  const list = document.getElementById('savedlist'); list.innerHTML = '';
+  if (!localRoutes.length) { list.innerHTML = '<div class="empty">No saved paths yet.<br>Record a path and save it.</div>'; return; }
+  localRoutes.forEach(r => {
+    const d = document.createElement('div'); d.className = 'rcard';
+    const ctag = r.synced ? '<span class="ctag">☁ cloud</span>' : '';
+    const meta = r.dist.toFixed(2) + ' km · ' + fmtDur(r.elapsed) + ' · ' + r.saved;
+    d.innerHTML = '<div><div class="rname">' + r.name + ctag + '</div><div class="rmeta">' + meta + '</div></div>' +
+      '<div class="ract">' +
+      '<button class="btn btn-g" onclick="loadRoute(\'' + r.id + '\')">📂 Load</button>' +
+      '<button class="btn btn-y" onclick="loadAndReturn(\'' + r.id + '\')">↩ Return</button>' +
+      '<button class="btn btn-r" onclick="deleteRoute(\'' + r.id + '\')">🗑</button>' +
+      '</div>';
+    list.appendChild(d);
+  });
+}
+
+// ═══════════════════════════════════════════════
+// DELIVERY
+// ═══════════════════════════════════════════════
+function addStop() {
+  const inp = document.getElementById('delinp');
+  const n = inp.value.trim() || 'Stop ' + stopN; inp.value = '';
+  stops.push({ id: stopN++, name: n, done: false, lat: null, lng: null, marker: null });
+  renderStops(); toast('🛵 "' + n + '" added to queue');
+}
+
+function startDelivery() {
+  if (!stops.length) { toast('⚠ Add stops first'); return; }
+  delivering = true; curStop = 0;
+  document.getElementById('ddot').classList.add('on');
+  document.getElementById('dstat').textContent = 'Delivering: ' + stops[0].name;
+  if (!tracking) startTracking();
+  if (pos) pinStop(0);
+  renderStops();
+  toast('🛵 Delivery started → ' + stops[0].name);
+}
+
+function pinStop(idx) {
+  if (!pos || !stops[idx]) return;
+  const s = stops[idx]; s.lat = pos.lat; s.lng = pos.lng;
+  const icon = L.divIcon({
+    className: '',
+    html: '<div style="text-align:center"><div style="width:13px;height:13px;border-radius:50%;background:#4fc3f7;border:2px solid #0b0f07;margin:0 auto;box-shadow:0 0 0 2px #4fc3f766;"></div><div style="margin-top:2px;font-family:monospace;font-size:9px;color:#4fc3f7;text-shadow:0 1px 4px #000;white-space:nowrap;">' + s.name.slice(0, 12) + '</div></div>',
+    iconSize: [100, 36], iconAnchor: [50, 9]
+  });
+  if (s.marker) map.removeLayer(s.marker);
+  s.marker = L.marker([s.lat, s.lng], { icon, zIndexOffset: 400 }).addTo(map)
+    .bindPopup('<b style="color:#4fc3f7">' + s.name + '</b><br>Stop #' + (idx + 1));
+}
+
+function markDone() {
+  if (!delivering || !stops[curStop]) { toast('⚠ No active stop'); return; }
+  pinStop(curStop); stops[curStop].done = true;
+  toast('✅ "' + stops[curStop].name + '" delivered!');
+  curStop++;
+  if (curStop >= stops.length) {
+    document.getElementById('dstat').textContent = 'All stops delivered! 🎉';
+    delivering = false; document.getElementById('ddot').classList.remove('on');
+    toast('🏁 All deliveries complete!');
+  } else {
+    document.getElementById('dstat').textContent = 'Next: ' + stops[curStop].name;
+    pinStop(curStop);
+  }
+  renderStops(); updateDelStats();
+}
+
+function finishDelivery() {
+  if (path.length < 2) { toast('⚠ No path recorded'); return; }
+  const done = stops.filter(s => s.done).length;
+  openSave();
+  setTimeout(() => { document.getElementById('savename').value = 'Delivery Route (' + done + ' stops)'; }, 50);
+}
+
+function removeStop(id) {
+  const i = stops.findIndex(s => s.id === id); if (i < 0) return;
+  if (stops[i].marker) map.removeLayer(stops[i].marker);
+  stops.splice(i, 1); renderStops();
+}
+
+function renderStops() {
+  const list = document.getElementById('dellist'); list.innerHTML = '';
+  if (!stops.length) { list.innerHTML = '<div class="empty">Add delivery stops above.<br>Tap + or press Enter.</div>'; return; }
+  stops.forEach((s, i) => {
+    const isCur = delivering && i === curStop && !s.done;
+    const d = document.createElement('div');
+    d.className = 'li' + (s.done ? ' done' : '') + (isCur ? ' cur' : '');
+    d.innerHTML = '<div class="badge ' + (s.done ? 'bd' : 'bb') + '">' + (s.done ? '✓' : i + 1) + '</div>' +
+      '<div style="flex:1;min-width:0"><div class="iname">' + s.name + '</div>' +
+      '<div class="isub">' + (s.done ? 'Delivered' : 'Pending') + (s.lat ? ' · ' + s.lat.toFixed(3) + ',' + s.lng.toFixed(3) : '') + '</div></div>' +
+      '<button class="idel" onclick="event.stopPropagation();removeStop(' + s.id + ')">×</button>';
+    if (s.marker) d.addEventListener('click', () => { map.setView([s.lat, s.lng], 17); s.marker.openPopup(); closeSheet(); });
+    list.appendChild(d);
+  });
+  updateDelStats();
+}
+
+function updateDelStats() {
+  const done = stops.filter(s => s.done).length;
+  document.getElementById('dstops').textContent = stops.length;
+  document.getElementById('ddone').textContent = done;
+  document.getElementById('ddist').innerHTML = totalDist().toFixed(2) + '<small>km</small>';
+  const avg = speeds.length ? speeds.reduce((a, b) => a + b) / speeds.length : 20;
+  if (delivering && stops[curStop] && stops[curStop].lat && pos) {
+    const d = haversine([pos.lat, pos.lng], [stops[curStop].lat, stops[curStop].lng]);
+    document.getElementById('deta').textContent = avg > 0 ? (d / avg * 60 < 1 ? '<1 min' : '~' + Math.round(d / avg * 60) + 'm') : '—';
+  } else document.getElementById('deta').textContent = '—';
+}
+
+// ═══════════════════════════════════════════════
+// REPLAY
+// ═══════════════════════════════════════════════
+function replayPath() {
+  if (path.length < 2) { toast('⚠ No path to replay'); return; }
+  if (repT) stopReplay();
+  let idx = 0;
+  const icon = L.divIcon({ className: '', html: '<div style="width:14px;height:14px;border-radius:50%;background:#4fc3f7;border:2.5px solid #0b0f07;box-shadow:0 0 0 3px rgba(79,195,247,.35);"></div>', iconSize: [14, 14], iconAnchor: [7, 7] });
+  repM = L.marker(path[0], { icon, zIndexOffset: 2000 }).addTo(map);
+  document.getElementById('replaybar').classList.add('on');
+  map.fitBounds(poly.getBounds(), { padding: [30, 30] });
+  toast('▷ Replaying recorded path…');
+  repT = setInterval(() => {
+    if (idx >= path.length) { stopReplay(); return; }
+    repM.setLatLng(path[idx]);
+    map.panTo(path[idx]);
+    document.getElementById('replayinfo').textContent = idx + 1 + '/' + path.length;
+    idx++;
+  }, 120);
+}
+function stopReplay() {
+  clearInterval(repT); repT = null;
+  if (repM) { map.removeLayer(repM); repM = null; }
+  document.getElementById('replaybar').classList.remove('on');
+}
+
+// ═══════════════════════════════════════════════
+// METRICS
+// ═══════════════════════════════════════════════
+function haversine(a, b) {
+  const R = 6371, r = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * r, dLng = (b[1] - a[1]) * r;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+}
+function totalDist(coords) {
+  const c = coords || path; let d = 0;
+  for (let i = 1; i < c.length; i++) d += haversine(c[i - 1], c[i]); return d;
+}
+function pathDist(pts) { let d = 0; for (let i = 1; i < pts.length; i++) d += haversine(pts[i - 1], pts[i]); return d; }
+
+function updateMetrics() {
+  const dist = totalDist();
+  const el = tracking ? (Date.now() - t0) / 1000 : elapsed / 1000;
+  const m = Math.floor(el / 60), s = Math.floor(el % 60);
+  document.getElementById('mdist').innerHTML = dist.toFixed(2) + '<small>km</small>';
+  document.getElementById('mdur').textContent = String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  document.getElementById('mspd').innerHTML = (el > 5 ? dist / el * 3600 : 0).toFixed(1) + '<small>km/h</small>';
+}
+
+function tickTimer() {
+  const el = (Date.now() - t0) / 1000;
+  const h = Math.floor(el / 3600), m = Math.floor((el % 3600) / 60), s = Math.floor(el % 60);
+  document.getElementById('timerdisp').innerHTML = '<b>' + String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '</b>';
+  updateMetrics();
+}
+
+function fmtDur(s) {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = Math.floor(s % 60);
+  return h > 0 ? h + 'h ' + m + 'm' : m + 'm ' + ss + 's';
+}
+
+// ═══════════════════════════════════════════════
+// REPORT
+// ═══════════════════════════════════════════════
+async function loadCloudStats() {
+  if (!token) return;
+  try {
+    const st = await apiFetch('GET', '/stats');
+    document.getElementById('cloudstatssec').style.display = 'block';
+    document.getElementById('csroutes').textContent = st.totalRoutes;
+    document.getElementById('csdist').textContent = st.totalDistKm;
+    document.getElementById('csdel').textContent = st.completedDeliveries;
+  } catch (e) {}
+}
+
+function updateReport() {
+  const dist = totalDist();
+  const el = tracking ? (Date.now() - t0) / 1000 : elapsed / 1000;
+  document.getElementById('rpdist').innerHTML = dist.toFixed(2) + '<small>km</small>';
+  document.getElementById('rpspd').innerHTML = (el > 5 ? dist / el * 3600 : 0).toFixed(1) + '<small>km/h</small>';
+  document.getElementById('rpmax').innerHTML = maxSpd.toFixed(1) + '<small>km/h</small>';
+  document.getElementById('rpdur').textContent = fmtDur(el);
+  renderReport();
+}
+
+function renderReport() {
+  const list = document.getElementById('replist'); list.innerHTML = '';
+  const routes = localRoutes.filter(r => r.dist > 0);
+  if (!routes.length) { list.innerHTML = '<div class="empty">Save routes to see reports here.</div>'; return; }
+  routes.forEach(r => {
+    const d = document.createElement('div'); d.className = 'repcard';
+    d.innerHTML = '<div class="reptitle">' + r.name + '</div>' +
+      '<div class="reprow">Distance <span>' + r.dist.toFixed(2) + ' km</span></div>' +
+      '<div class="reprow">Duration <span>' + fmtDur(r.elapsed) + '</span></div>' +
+      '<div class="reprow">Avg Speed <span>' + (r.avgSpeed || 0).toFixed(1) + ' km/h</span></div>' +
+      '<div class="reprow">Max Speed <span>' + (r.maxSpeed || 0).toFixed(1) + ' km/h</span></div>' +
+      '<div class="reprow">Saved <span>' + r.saved + '</span></div>';
+    list.appendChild(d);
+  });
+}
+
+// ═══════════════════════════════════════════════
+// AUTH
+// ═══════════════════════════════════════════════
+function updateUserUI() {
+  const btn = document.getElementById('userbtn');
+  btn.textContent = user ? '👤 ' + user.username : 'Sign In';
+  setSyncUI(user ? 'synced' : 'none');
+}
+
+function openAuth() {
+  if (user) { if (confirm('Sign out "' + user.username + '"?')) doLogout(); return; }
+  document.getElementById('authmodal').classList.add('on');
+}
+function closeAuth() { document.getElementById('authmodal').classList.remove('on'); }
+
+function authTab(tab, el) {
+  document.querySelectorAll('.mtab').forEach(t => t.classList.remove('on'));
+  document.querySelectorAll('.mform').forEach(f => f.classList.remove('on'));
+  el.classList.add('on');
+  document.getElementById(tab + 'form').classList.add('on');
+}
+
+async function doLogin() {
+  const email = document.getElementById('lemail').value.trim();
+  const password = document.getElementById('lpass').value;
+  const err = document.getElementById('lerr');
+  err.style.display = 'none';
+  if (!email || !password) { err.textContent = 'Email and password required'; err.style.display = 'block'; return; }
+  try {
+    const d = await apiFetch('POST', '/auth/login', { email, password });
+    token = d.token; user = d.user;
+    localStorage.setItem('ptr_token', token);
+    localStorage.setItem('ptr_user', JSON.stringify(user));
+    closeAuth(); updateUserUI(); loadSavedRoutes(); loadCloudStats();
+    toast('👋 Welcome back, ' + user.username + '!');
+  } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+}
+
+async function doRegister() {
+  const username = document.getElementById('ruser').value.trim();
+  const email = document.getElementById('remail').value.trim();
+  const password = document.getElementById('rpass').value;
+  const role = document.getElementById('rrole').value;
+  const err = document.getElementById('rerr');
+  err.style.display = 'none';
+  if (!username || !email || !password) { err.textContent = 'All fields required'; err.style.display = 'block'; return; }
+  if (password.length < 6) { err.textContent = 'Password must be at least 6 characters'; err.style.display = 'block'; return; }
+  try {
+    const d = await apiFetch('POST', '/auth/register', { username, email, password, role });
+    token = d.token; user = d.user;
+    localStorage.setItem('ptr_token', token);
+    localStorage.setItem('ptr_user', JSON.stringify(user));
+    closeAuth(); updateUserUI(); loadSavedRoutes(); loadCloudStats();
+    toast('🎉 Welcome, ' + user.username + '!');
+  } catch (e) { err.textContent = e.message; err.style.display = 'block'; }
+}
+
+function doLogout() {
+  token = null; user = null;
+  localStorage.removeItem('ptr_token'); localStorage.removeItem('ptr_user');
+  updateUserUI(); renderSaved(); renderReport();
+  toast('Signed out');
+}
+
+// ═══════════════════════════════════════════════
+// CLEAR
+// ═══════════════════════════════════════════════
+function clearAll() {
+  if (!confirm('Clear all current path data and waypoints?')) return;
+  if (tracking) stopTracking();
+  if (returning) stopReturn();
+  stopReplay();
+  path = []; poly.setLatLngs([]);
+  wps.forEach(w => map.removeLayer(w.marker)); wps = []; wpN = 1;
+  elapsed = 0; speeds = []; maxSpd = 0;
+  setTrackUI(false);
+  document.getElementById('timerdisp').innerHTML = '<b>00:00:00</b>';
+  document.getElementById('ptslbl').textContent = '0';
+  renderWPs(); updateMetrics();
+  toast('🗑 Path cleared');
+}
+
+function centerOnMe() {
+  if (!pos) { toast('⚠ No GPS position yet'); return; }
+  map.setView([pos.lat, pos.lng], 17);
+}
+
+// ═══════════════════════════════════════════════
+// TABS
+// ═══════════════════════════════════════════════
+function dtab(id, el) {
+  document.querySelectorAll('.dtab').forEach(t => t.classList.remove('on'));
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('on'));
+  el.classList.add('on');
+  document.getElementById('dp-' + id).classList.add('on');
+  if (id === 'report') { updateReport(); loadCloudStats(); }
+  if (id === 'saved') renderSaved();
+  if (id === 'delivery') renderStops();
+}
+
+const tabOrder = ['track', 'return', 'saved', 'delivery', 'report'];
+
+function mnav(id, btn) {
+  document.querySelectorAll('.navbtn').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  curTab = id;
+  // Sync desktop
+  const dtabs = document.querySelectorAll('.dtab');
+  dtab(id, dtabs[tabOrder.indexOf(id)]);
+  buildSheet(id);
+  openSheet();
+}
+
+function stab(id, el) {
+  document.querySelectorAll('.stab').forEach(t => t.classList.remove('on'));
+  el.classList.add('on');
+  curTab = id;
+  const dtabs = document.querySelectorAll('.dtab');
+  dtab(id, dtabs[tabOrder.indexOf(id)]);
+  buildSheet(id);
+}
+
+function buildSheet(id) {
+  const body = document.getElementById('sbody');
+  const src = document.getElementById('dp-' + id);
+  if (!src || !body) return;
+  body.innerHTML = src.innerHTML;
+  // Re-wire onclick on all buttons in sheet
+  body.querySelectorAll('[onclick]').forEach(el => {
+    const fn = el.getAttribute('onclick');
+    el.removeAttribute('onclick');
+    el.addEventListener('click', ev => { ev.stopPropagation(); try { eval(fn); } catch(e){} });
+  });
+}
+
+function openSheet() {
+  document.getElementById('sheet').classList.add('on');
+  document.getElementById('overlay').classList.add('on');
+  sheetOpen = true;
+}
+function closeSheet() {
+  document.getElementById('sheet').classList.remove('on');
+  document.getElementById('overlay').classList.remove('on');
+  sheetOpen = false;
+}
+
+// ═══════════════════════════════════════════════
+// HINT / TOAST
+// ═══════════════════════════════════════════════
+function setHint(msg, warn) {
+  const el = document.getElementById('hint');
+  el.textContent = msg; el.style.opacity = '1';
+  el.style.color = warn ? 'var(--warn)' : 'var(--text2)';
+}
+function hideHint() {
+  const el = document.getElementById('hint');
+  el.style.opacity = '0'; setTimeout(() => { if (el.style.opacity === '0') el.style.display = 'none'; }, 400);
+}
+
+let _tt;
+function toast(msg, type) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast' + (type === 'w' ? ' tw' : type === 'e' ? ' te' : '');
+  el.classList.add('on'); clearTimeout(_tt); _tt = setTimeout(() => el.classList.remove('on'), 3000);
+}
+
+// ═══════════════════════════════════════════════
+// KEYBOARD
+// ═══════════════════════════════════════════════
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.code === 'Space') { e.preventDefault(); toggleTracking(); }
+  if (e.code === 'KeyP') pinCurrentPos();
+  if (e.code === 'KeyC') centerOnMe();
+  if (e.code === 'KeyR') toggleReturn();
+  if (e.code === 'Escape') closeSheet();
+});
+
+// Enter key on inputs
+['wpinp','delinp'].forEach(id => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('keydown', e => { if (e.key === 'Enter') id === 'wpinp' ? pinCurrentPos() : addStop(); });
+});
+document.getElementById('savename').addEventListener('keydown', e => { if (e.key === 'Enter') confirmSave(); });
+document.getElementById('lemail').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('lpass').focus(); });
+document.getElementById('lpass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+document.getElementById('rpass').addEventListener('keydown', e => { if (e.key === 'Enter') doRegister(); });
+
+window.addEventListener('resize', () => { map.invalidateSize(); if (!mob()) closeSheet(); });
+
+// ═══════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════
+updateUserUI();
+loadSavedRoutes();
+renderReport();
+</script>
+</body>
+</html>
